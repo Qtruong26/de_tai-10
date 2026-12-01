@@ -50,8 +50,8 @@ hubConnection.Closed += error =>
 hubConnection.On<AuctionResponse>("AuctionCreated", auction =>
 {
     Console.ForegroundColor = ConsoleColor.Cyan;
-    Console.WriteLine($"\n>>> [REALTIME - NEW AUCTION] Phiên #{auction.Id[..8]} '{auction.Title}' vừa được tạo!");
-    Console.WriteLine($"    Giá khởi điểm: {auction.StartingPrice:N0} VND | Người bán: {auction.SellerName} | Hạn: {auction.RemainingSeconds:N0}s");
+    Console.WriteLine($"\n>>> [REALTIME - NEW AUCTION] Phiên #{auction.Id[..8]} '{auction.Title}' vừa được mở bởi Trung gian: {auction.BrokerName}!");
+    Console.WriteLine($"    Giá khởi điểm: {auction.StartingPrice:N0} VND | Chủ sản phẩm: {auction.SellerName} | Hạn: {auction.RemainingSeconds:N0}s");
     Console.ResetColor();
 });
 
@@ -117,10 +117,10 @@ while (running)
     Console.WriteLine("--------------------- MENU CHỨC NĂNG ---------------------");
     Console.WriteLine(" 1. [GET]  Xem danh sách tất cả phiên đấu giá");
     Console.WriteLine(" 2. [GET]  Xem chi tiết 1 phiên đấu giá theo ID");
-    Console.WriteLine(" 3. [POST] Tạo phiên đấu giá mới (Kiểm tra 201 Created / 400 Bad Request)");
-    Console.WriteLine(" 4. [POST] Đặt giá cho phiên (Kiểm tra 200 OK / 400 Bad Request / 409 Conflict)");
+    Console.WriteLine(" 3. [POST] Tạo phiên đấu giá mới (Bên trung gian thực hiện)");
+    Console.WriteLine(" 4. [POST] Đặt giá cho phiên (Chặn chủ sản phẩm & bên trung gian tự đấu giá)");
     Console.WriteLine(" 5. [PUT]  Cập nhật phiên đấu giá (Kiểm tra 200 OK / 404 Not Found)");
-    Console.WriteLine(" 6. [POST] Kết thúc phiên đấu giá ngay lập tức");
+    Console.WriteLine(" 6. [POST] Chốt giá / Kết thúc phiên (Chỉ Chủ sản phẩm được phép)");
     Console.WriteLine(" 7. [HUB]  Tham gia theo dõi nhóm riêng 1 phiên (SignalR JoinAuction)");
     Console.WriteLine(" 8. [POST] Reset dữ liệu demo về mặc định");
     Console.WriteLine(" 0. Thoát");
@@ -244,7 +244,8 @@ static async Task HandleGetAuctionById(HttpClient http)
                 Console.WriteLine($"\n--- CHI TIẾT PHIÊN #{a.Id} ---");
                 Console.WriteLine($"Tiêu đề:         {a.Title}");
                 Console.WriteLine($"Mô tả:           {a.Description}");
-                Console.WriteLine($"Người bán:       {a.SellerName}");
+                Console.WriteLine($"Bên trung gian:  {a.BrokerName}");
+                Console.WriteLine($"Chủ sản phẩm:    {a.SellerName}");
                 Console.WriteLine($"Giá khởi điểm:   {a.StartingPrice:N0} VND");
                 Console.WriteLine($"Giá hiện tại:    {a.CurrentPrice:N0} VND");
                 Console.WriteLine($"Bước giá min:    {a.MinStep:N0} VND");
@@ -271,7 +272,7 @@ static async Task HandleGetAuctionById(HttpClient http)
 
 static async Task HandleCreateAuction(HttpClient http)
 {
-    Console.WriteLine("--- TẠO PHIÊN ĐẤU GIÁ MỚI (POST /api/auctions) ---");
+    Console.WriteLine("--- TẠO PHIÊN ĐẤU GIÁ MỚI (BÊN TRUNG GIAN MỞ PHIÊN) ---");
     Console.Write("Tiêu đề sản phẩm (để trống để test 400 Bad Request): ");
     var title = Console.ReadLine();
 
@@ -290,7 +291,11 @@ static async Task HandleCreateAuction(HttpClient http)
     var durStr = Console.ReadLine();
     if (!int.TryParse(durStr, out var duration) || duration <= 0) duration = 10;
 
-    Console.Write("Tên người bán (mặc định 'ShopCongNghe'): ");
+    Console.Write("Tên Bên trung gian tạo phiên (mặc định 'SanDauGia_TrungGian'): ");
+    var broker = Console.ReadLine();
+    if (string.IsNullOrWhiteSpace(broker)) broker = "SanDauGia_TrungGian";
+
+    Console.Write("Tên Chủ sản phẩm / Người bán (mặc định 'ShopCongNghe'): ");
     var seller = Console.ReadLine();
     if (string.IsNullOrWhiteSpace(seller)) seller = "ShopCongNghe";
 
@@ -301,6 +306,7 @@ static async Task HandleCreateAuction(HttpClient http)
         StartingPrice = price,
         MinStep = minStep,
         DurationMinutes = duration,
+        BrokerName = broker,
         SellerName = seller
     };
 
@@ -441,28 +447,32 @@ static async Task HandleUpdateAuction(HttpClient http)
 
 static async Task HandleEndAuction(HttpClient http)
 {
-    Console.Write("Nhập ID phiên muốn kết thúc ngay: ");
+    Console.WriteLine("--- CHỐT GIÁ / KẾT THÚC PHIÊN (CHỈ CHỦ SẢN PHẨM ĐƯỢC PHÉP) ---");
+    Console.Write("Nhập ID phiên muốn chốt giá: ");
     var id = Console.ReadLine()?.Trim();
     if (string.IsNullOrEmpty(id)) return;
 
+    Console.Write("Tên người thực hiện chốt giá (phải đúng Chủ sản phẩm): ");
+    var requestedBy = Console.ReadLine()?.Trim() ?? string.Empty;
+
     try
     {
-        Console.WriteLine($"[HTTP POST] Gửi yêu cầu kết thúc tới /api/auctions/{id}/end ...");
-        var response = await http.PostAsync($"/api/auctions/{id}/end", null);
+        Console.WriteLine($"[HTTP POST] Gửi yêu cầu chốt giá tới /api/auctions/{id}/end ...");
+        var response = await http.PostAsJsonAsync($"/api/auctions/{id}/end", new EndAuctionRequest { RequestedBy = requestedBy });
         Console.WriteLine($"[HTTP Status] {(int)response.StatusCode} {response.StatusCode}");
 
         var body = await response.Content.ReadAsStringAsync();
         if (response.IsSuccessStatusCode)
         {
             Console.ForegroundColor = ConsoleColor.Yellow;
-            Console.WriteLine($"[200 OK] Đã kết thúc phiên đấu giá! Sự kiện AuctionEnded đã phát qua RabbitMQ & SignalR.");
+            Console.WriteLine($"[200 OK] Chủ sản phẩm đã chốt giá thành công! Sự kiện AuctionEnded đã phát qua RabbitMQ & SignalR.");
             Console.WriteLine($"Chi tiết: {body}");
             Console.ResetColor();
         }
         else
         {
             Console.ForegroundColor = ConsoleColor.Red;
-            Console.WriteLine($"[Lỗi]: {body}");
+            Console.WriteLine($"[Từ chối]: {body}");
             Console.ResetColor();
         }
     }

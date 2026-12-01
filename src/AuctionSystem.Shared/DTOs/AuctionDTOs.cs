@@ -11,7 +11,13 @@ public class CreateAuctionRequest
     public DateTime? StartTime { get; set; }
     public DateTime? EndTime { get; set; }
     public int? DurationMinutes { get; set; }
-    public string SellerName { get; set; } = "Anonymous";
+    public string BrokerName { get; set; } = string.Empty;
+    public string SellerName { get; set; } = string.Empty;
+}
+
+public class EndAuctionRequest
+{
+    public string RequestedBy { get; set; } = string.Empty;
 }
 
 public class CreateBidRequest
@@ -39,6 +45,7 @@ public class AuctionResponse
     public DateTime StartTime { get; set; }
     public DateTime EndTime { get; set; }
     public string Status { get; set; } = string.Empty;
+    public string BrokerName { get; set; } = string.Empty;
     public string SellerName { get; set; } = string.Empty;
     public string? HighestBidder { get; set; }
     public string? WinnerName { get; set; }

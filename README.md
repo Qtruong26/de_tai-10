@@ -94,13 +94,18 @@ d:\đề tài 10\
 |---|---|---|---|
 | `GET` | `/api/auctions` | `200 OK` | Lấy danh sách tất cả các phiên đấu giá (trả `[]` khi chưa có) |
 | `GET` | `/api/auctions/{id}` | `200 OK`, `404 Not Found` | Lấy chi tiết thông tin phiên theo ID |
-| `POST` | `/api/auctions` | `201 Created`, `400 Bad Request` | Tạo phiên mới (hợp lệ trả 201 + URI Location + phát SignalR `AuctionCreated`) |
+| `POST` | `/api/auctions` | `201 Created`, `400 Bad Request` | **Bên trung gian** tạo phiên mới cho chủ sản phẩm (`BrokerName != SellerName`), trả 201 + phát SignalR `AuctionCreated` |
 | `PUT` | `/api/auctions/{id}` | `200 OK`, `404 Not Found`, `400 Bad Request` | Cập nhật thông tin phiên (phát SignalR `AuctionUpdated`) - *Điểm nâng cao D1 & D2* |
-| `POST` | `/api/auctions/{id}/bids` | `200 OK`, `400`, `404`, `409 Conflict` | Gửi lượt trả giá mới (gọi gRPC kiểm tra -> RabbitMQ -> SignalR `ReceiveBid`) |
+| `POST` | `/api/auctions/{id}/bids` | `200 OK`, `400`, `404`, `409 Conflict` | Gửi lượt trả giá mới (gRPC kiểm tra bước giá & chặn Chủ sản phẩm/Trung gian tự đấu giá -> RabbitMQ -> SignalR) |
 | `GET` | `/api/auctions/{id}/bids` | `200 OK` | Lấy danh sách lịch sử trả giá của phiên đấu giá |
 | `GET` | `/api/auctions/{id}/audits` | `200 OK` | Tra cứu toàn bộ lịch sử kiểm toán của phiên do Audit Worker ghi lại |
-| `POST` | `/api/auctions/{id}/end` | `200 OK`, `404`, `400` | Kết thúc ngay phiên đấu giá, chốt người chiến thắng (phát SignalR `AuctionEnded`) |
+| `POST` | `/api/auctions/{id}/end` | `200 OK`, `403`, `404`, `400` | **Chủ sản phẩm** chốt giá kết thúc phiên (`requestedBy == sellerName`, phát SignalR `AuctionEnded`) |
 | `POST` | `/api/auctions/reset-demo` | `200 OK` | Khôi phục cơ sở dữ liệu về các phiên mẫu ban đầu để tiện demo |
+
+### Phân quyền 3 vai trò trong hệ thống:
+1. **Bên trung gian (`BrokerName`):** Chịu trách nhiệm tạo và mở phiên đấu giá sản phẩm (`POST /api/auctions`), không được tự đấu giá (`BROKER_CANNOT_BID`) và không được chốt giá hộ người bán.
+2. **Chủ sản phẩm / Người bán (`SellerName`):** Chỉ được quyền **Chốt giá** (`POST /api/auctions/{id}/end`), không được tự mở phiên trực tiếp và **không được tự mình đấu giá** (`SELLER_CANNOT_BID`).
+3. **Người tham gia đấu giá (`Bidder`):** Được phép đặt giá cạnh tranh, không được tạo phiên hay chốt giá.
 
 ---
 
@@ -129,6 +134,8 @@ message ValidateBidRequest {
   int64 end_time_epoch = 8;
   string status = 9;
   string current_highest_bidder = 10;
+  string seller_name = 11;
+  string broker_name = 12;
 }
 
 message ValidateBidResponse {

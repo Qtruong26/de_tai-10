@@ -89,6 +89,23 @@ function setupSignalR() {
         }
     });
 
+    // Event: Auction Created
+    connection.on("AuctionCreated", (auction) => {
+        console.log("[SignalR AuctionCreated]", auction);
+        showToast("Phiên đấu giá mới!", `Trung gian ${auction.brokerName} vừa mở phiên '${auction.title}' cho ${auction.sellerName}`, "info");
+        loadAuctions();
+    });
+
+    // Event: Auction Updated
+    connection.on("AuctionUpdated", (auction) => {
+        console.log("[SignalR AuctionUpdated]", auction);
+        if (currentAuction && currentAuction.id === auction.id) {
+            currentAuction = auction;
+            renderActiveAuctionHeader();
+        }
+        loadAuctions();
+    });
+
     // Event: Auction Ended
     connection.on("AuctionEnded", (event) => {
         console.log("[SignalR AuctionEnded]", event);
@@ -233,6 +250,28 @@ function renderActiveAuctionHeader() {
     const card = document.getElementById('auctionDetailCard');
     const isEnded = currentAuction.status === 'Ended';
     const suggestedMin = (currentAuction.currentPrice > 0 ? currentAuction.currentPrice : currentAuction.startingPrice) + currentAuction.minStep;
+    const currentUser = (document.getElementById('currentBidderInput')?.value || '').trim();
+    const isSeller = currentUser && currentAuction.sellerName && currentUser.toLowerCase() === currentAuction.sellerName.trim().toLowerCase();
+    const isBroker = currentUser && currentAuction.brokerName && currentUser.toLowerCase() === currentAuction.brokerName.trim().toLowerCase();
+
+    let roleNotice = '';
+    if (!isEnded) {
+        if (isSeller) {
+            roleNotice = `
+                <div class="bg-amber-950/60 border border-amber-700/70 rounded-xl p-3 mb-4 text-xs text-amber-200 flex items-center gap-2">
+                    <i class="fa-solid fa-gavel text-amber-400"></i>
+                    <span>Bạn đang là <b>Chủ sản phẩm (${currentAuction.sellerName})</b>: Bạn chỉ được quyền bấm <b>Chốt giá</b>, không được tự mình đấu giá (nếu gửi giá hệ thống gRPC sẽ từ chối).</span>
+                </div>
+            `;
+        } else if (isBroker) {
+            roleNotice = `
+                <div class="bg-indigo-950/60 border border-indigo-700/70 rounded-xl p-3 mb-4 text-xs text-indigo-200 flex items-center gap-2">
+                    <i class="fa-solid fa-shield-halved text-indigo-400"></i>
+                    <span>Bạn đang là <b>Bên trung gian (${currentAuction.brokerName})</b>: Bạn chịu trách nhiệm tạo và công bố phiên, không được tự đấu giá hay chốt giá thay người bán.</span>
+                </div>
+            `;
+        }
+    }
 
     let statusHeader = '';
     if (isEnded) {
@@ -256,14 +295,16 @@ function renderActiveAuctionHeader() {
 
     card.innerHTML = `
         ${statusHeader}
+        ${roleNotice}
         <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b border-slate-700/60 pb-5">
             <div>
-                <div class="flex items-center gap-2 mb-1">
+                <div class="flex flex-wrap items-center gap-2 mb-1">
                     <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold ${isEnded ? 'bg-rose-900 text-rose-300' : 'bg-emerald-900 text-emerald-300'}">
                         ${isEnded ? 'Đã kết thúc' : 'Đang diễn ra'}
                     </span>
                     <span class="text-xs text-slate-400">ID: ${currentAuction.id}</span>
-                    <span class="text-xs text-slate-400">&bull; Người bán: <b class="text-slate-300">${currentAuction.sellerName}</b></span>
+                    <span class="text-xs text-indigo-300">&bull; Trung gian tạo phiên: <b>${currentAuction.brokerName || 'SanDauGia_TrungGian'}</b></span>
+                    <span class="text-xs text-amber-300">&bull; Chủ sản phẩm (Chốt giá): <b>${currentAuction.sellerName}</b></span>
                 </div>
                 <h2 class="text-2xl font-black text-white">${currentAuction.title}</h2>
                 <p class="text-xs text-slate-400 mt-1 max-w-xl">${currentAuction.description || 'Không có mô tả bổ sung.'}</p>
@@ -401,18 +442,39 @@ async function submitBid() {
     }
 }
 
-// Force-end auction for instant demo
+// Force-end auction (Chỉ Chủ sản phẩm được quyền Chốt giá)
 async function endAuctionNow() {
     if (!currentAuction) return;
-    if (!confirm(`Bạn có chắc muốn kết thúc ngay phiên '${currentAuction.title}' để kiểm tra xác định người thắng và ghi Audit Worker không?`)) return;
+    const requestedBy = (document.getElementById('currentBidderInput')?.value || '').trim();
+    if (!requestedBy) {
+        showToast("Lỗi", "Vui lòng nhập tên của bạn ở góc trên để xác thực quyền chốt giá.", "error");
+        return;
+    }
+
+    if (!confirm(`Xác nhận '${requestedBy}' thực hiện CHỐT GIÁ phiên '${currentAuction.title}'?\n(Lưu ý: Chỉ Chủ sản phẩm '${currentAuction.sellerName}' mới được phép chốt giá.)`)) return;
 
     try {
-        const res = await fetch(`/auctions/${currentAuction.id}/end`, { method: 'POST' });
-        const updated = await res.json();
-        showToast("Đã chốt phiên!", `Phiên đấu giá đã kết thúc. Kiểm tra kết quả trong tab Nhật ký!`, "info");
+        const res = await fetch(`/auctions/${currentAuction.id}/end`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ requestedBy })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+            const alertBox = document.getElementById('validationAlert');
+            const alertMsg = document.getElementById('validationAlertMsg');
+            if (alertBox && alertMsg) {
+                alertMsg.innerText = `[Từ chối chốt giá] ${data.message || 'Không có quyền thực hiện.'}`;
+                alertBox.classList.remove('hidden');
+            }
+            showToast("Không có quyền chốt giá", data.message || "Chỉ chủ sản phẩm mới được chốt giá!", "error");
+            return;
+        }
+        showToast("Đã chốt giá phiên!", `Phiên đấu giá đã kết thúc. Kiểm tra kết quả trong tab Nhật ký!`, "success");
         selectAuction(currentAuction.id);
     } catch (err) {
         console.error("Error ending auction", err);
+        showToast("Lỗi", err.message, "error");
     }
 }
 
@@ -566,8 +628,49 @@ function startCountdown() {
     }, 1000);
 }
 
-// Create Auction Modal Handler
+// Role & Identity Switching Helpers
+function onRoleChanged() {
+    const role = document.getElementById('currentRoleSelect')?.value || 'Bidder';
+    const input = document.getElementById('currentBidderInput');
+    if (!input) return;
+
+    if (role === 'Broker') {
+        input.value = currentAuction?.brokerName || 'SanDauGia_TrungGian';
+    } else if (role === 'Seller') {
+        input.value = currentAuction?.sellerName || 'Apple Authorized Store';
+    } else {
+        if (input.value === 'SanDauGia_TrungGian' || (currentAuction && input.value === currentAuction.sellerName)) {
+            input.value = 'NguyenVanA';
+        }
+    }
+    if (currentAuction) {
+        renderActiveAuctionHeader();
+    }
+}
+
+function onUserIdentityChanged() {
+    if (currentAuction) {
+        renderActiveAuctionHeader();
+    }
+}
+
+// Create Auction Modal Handler (Chỉ Bên trung gian được phép)
 function openCreateModal() {
+    const role = document.getElementById('currentRoleSelect')?.value || 'Bidder';
+    if (role !== 'Broker') {
+        showToast(
+            "Yêu cầu vai trò Bên Trung Gian",
+            "Chỉ Bên trung gian mới có quyền tạo phiên sản phẩm! Hãy chuyển vai trò sang 'Bên trung gian (Tạo phiên)' ở góc trên.",
+            "error"
+        );
+        return;
+    }
+
+    const brokerInput = document.getElementById('inputBroker');
+    const currentUser = (document.getElementById('currentBidderInput')?.value || '').trim();
+    if (brokerInput && currentUser) {
+        brokerInput.value = currentUser;
+    }
     document.getElementById('createModal').classList.remove('hidden');
 }
 
@@ -583,6 +686,7 @@ async function handleCreateAuction(event) {
     const startingPrice = parseFloat(document.getElementById('inputStartingPrice').value);
     const minStep = parseFloat(document.getElementById('inputMinStep').value);
     const durationMinutes = parseInt(document.getElementById('inputDuration').value);
+    const brokerName = document.getElementById('inputBroker').value.trim();
     const sellerName = document.getElementById('inputSeller').value.trim();
 
     try {
@@ -595,6 +699,7 @@ async function handleCreateAuction(event) {
                 startingPrice,
                 minStep,
                 durationMinutes,
+                brokerName,
                 sellerName
             })
         });
@@ -606,12 +711,12 @@ async function handleCreateAuction(event) {
 
         const newAuction = await res.json();
         closeCreateModal();
-        showToast("Thành công!", `Đã tạo phiên đấu giá '${newAuction.title}'`, "success");
+        showToast("Thành công!", `Bên trung gian '${newAuction.brokerName}' đã tạo phiên '${newAuction.title}' cho '${newAuction.sellerName}'`, "success");
 
         await loadAuctions();
         selectAuction(newAuction.id);
     } catch (err) {
-        showToast("Lỗi", err.message, "error");
+        showToast("Lỗi tạo phiên", err.message, "error");
     }
 }
 

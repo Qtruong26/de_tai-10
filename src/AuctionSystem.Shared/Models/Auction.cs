@@ -19,6 +19,7 @@ public class Auction
     public DateTime StartTime { get; set; }
     public DateTime EndTime { get; set; }
     public AuctionStatus Status { get; set; } = AuctionStatus.Pending;
+    public string BrokerName { get; set; } = "SanDauGia_TrungGian";
     public string SellerName { get; set; } = "Anonymous";
     public string? HighestBidder { get; set; }
     public string? WinnerName { get; set; }

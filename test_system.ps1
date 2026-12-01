@@ -1,4 +1,4 @@
-# Integration Verification Script for De Tai 10
+﻿# Integration Verification Script for De Tai 10
 param(
     [string]$ApiBase = "http://localhost:5000"
 )
@@ -26,6 +26,7 @@ $newAuctionBody = @{
     startingPrice = 3500000
     minStep = 100000
     durationMinutes = 15
+    brokerName = "SanDauGia_TrungGian"
     sellerName = "KeychronStore_VN"
 } | ConvertTo-Json
 
@@ -93,9 +94,10 @@ $bids = Invoke-RestMethod -Uri "$ApiBase/auctions/$testId/bids" -Method Get
 Write-Host "-> Tim thay $($bids.Count) luot tra gia:" -ForegroundColor White
 $bids | Format-Table bidderName, amount, timestamp, isWinning
 
-# 7. Test POST /auctions/{id}/end (Ket thuc phien, xac dinh nguoi thang)
-Write-Host "`n[TEST 7] POST /auctions/{id}/end - Ket thuc phien va xac dinh nguoi thang" -ForegroundColor Green
-$endedAuction = Invoke-RestMethod -Uri "$ApiBase/auctions/$testId/end" -Method Post
+# 7. Test POST /auctions/{id}/end (Chu san pham chot gia, xac dinh nguoi thang)
+Write-Host "`n[TEST 7] POST /auctions/{id}/end - Chu san pham chot gia va xac dinh nguoi thang" -ForegroundColor Green
+$endBody = @{ requestedBy = "KeychronStore_VN" } | ConvertTo-Json
+$endedAuction = Invoke-RestMethod -Uri "$ApiBase/auctions/$testId/end" -Method Post -Body $endBody -ContentType "application/json"
 Write-Host "-> Phien da ket thuc!" -ForegroundColor White
 Write-Host "   Nguoi chien thang: $($endedAuction.winnerName)" -ForegroundColor Yellow
 Write-Host "   Gia thang cuoc: $('{0:N0}' -f $endedAuction.winningBid) VND" -ForegroundColor Yellow

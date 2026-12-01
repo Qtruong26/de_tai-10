@@ -18,6 +18,7 @@ $auctionPayload = @{
     startingPrice = 30000000
     minStep = 500000
     durationMinutes = 10
+    brokerName = "SanDauGia_TrungGian"
     sellerName = "StressTestStore"
 } | ConvertTo-Json
 

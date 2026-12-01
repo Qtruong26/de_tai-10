@@ -48,6 +48,7 @@ public class AuctionApiTests : IDisposable
             StartingPrice = 60000000m,
             MinStep = 1000000m,
             DurationMinutes = 10,
+            BrokerName = "SanDauGia_TrungGian",
             SellerName = "TechShop"
         };
 
@@ -59,10 +60,72 @@ public class AuctionApiTests : IDisposable
         var auctionResponse = Assert.IsType<AuctionResponse>(createdResult.Value);
         Assert.Equal("MacBook Pro M3 Max", auctionResponse.Title);
         Assert.Equal(60000000m, auctionResponse.StartingPrice);
+        Assert.Equal("SanDauGia_TrungGian", auctionResponse.BrokerName);
+        Assert.Equal("TechShop", auctionResponse.SellerName);
         Assert.Equal("Active", auctionResponse.Status);
 
         var savedInDb = await _db.Auctions.FindAsync(auctionResponse.Id);
         Assert.NotNull(savedInDb);
+    }
+
+    [Fact]
+    public async Task CreateAuction_MissingBrokerOrSameAsSeller_ReturnsBadRequest()
+    {
+        var missingBrokerReq = new CreateAuctionRequest
+        {
+            Title = "iPad Pro M4",
+            StartingPrice = 15000000m,
+            SellerName = "TechShop",
+            BrokerName = ""
+        };
+        var missingResult = await _controller.CreateAuction(missingBrokerReq);
+        Assert.IsType<BadRequestObjectResult>(missingResult.Result);
+
+        var samePartyReq = new CreateAuctionRequest
+        {
+            Title = "iPad Pro M4",
+            StartingPrice = 15000000m,
+            SellerName = "TechShop",
+            BrokerName = "TechShop"
+        };
+        var sameResult = await _controller.CreateAuction(samePartyReq);
+        Assert.IsType<BadRequestObjectResult>(sameResult.Result);
+    }
+
+    [Fact]
+    public async Task EndAuctionManually_BySeller_Succeeds_AndByNonSeller_Returns403()
+    {
+        var now = DateTime.UtcNow;
+        var auction = new Auction
+        {
+            Id = "auc-end-test",
+            Title = "Canon EOS R5",
+            StartingPrice = 50000000m,
+            CurrentPrice = 52000000m,
+            MinStep = 1000000m,
+            StartTime = now.AddMinutes(-10),
+            EndTime = now.AddMinutes(20),
+            Status = AuctionStatus.Active,
+            BrokerName = "SanDauGia_TrungGian",
+            SellerName = "CameraShop"
+        };
+        _db.Auctions.Add(auction);
+        await _db.SaveChangesAsync();
+
+        // Bidder or Broker cannot finalize price
+        var forbiddenByBidder = await _controller.EndAuctionManually("auc-end-test", new EndAuctionRequest { RequestedBy = "NguyenVanA" });
+        var statusBidder = Assert.IsType<ObjectResult>(forbiddenByBidder.Result);
+        Assert.Equal(403, statusBidder.StatusCode);
+
+        var forbiddenByBroker = await _controller.EndAuctionManually("auc-end-test", new EndAuctionRequest { RequestedBy = "SanDauGia_TrungGian" });
+        var statusBroker = Assert.IsType<ObjectResult>(forbiddenByBroker.Result);
+        Assert.Equal(403, statusBroker.StatusCode);
+
+        // Seller can finalize price
+        var okBySeller = await _controller.EndAuctionManually("auc-end-test", new EndAuctionRequest { RequestedBy = "CameraShop" });
+        var okResult = Assert.IsType<OkObjectResult>(okBySeller.Result);
+        var dto = Assert.IsType<AuctionResponse>(okResult.Value);
+        Assert.Equal("Ended", dto.Status);
     }
 
     [Fact]

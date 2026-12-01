@@ -53,6 +53,21 @@ public class AuctionsController : ControllerBase
             return BadRequest(new { message = "Giá khởi điểm phải lớn hơn 0." });
         }
 
+        if (string.IsNullOrWhiteSpace(request.BrokerName))
+        {
+            return BadRequest(new { message = "Phải có bên trung gian (BrokerName) đứng ra tạo phiên đấu giá sản phẩm." });
+        }
+
+        if (string.IsNullOrWhiteSpace(request.SellerName))
+        {
+            return BadRequest(new { message = "Phải có tên chủ sản phẩm / người bán (SellerName)." });
+        }
+
+        if (string.Equals(request.BrokerName.Trim(), request.SellerName.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            return BadRequest(new { message = "Bên trung gian tạo phiên phải độc lập, không được trùng với người bán sản phẩm." });
+        }
+
         var now = DateTime.UtcNow;
         var startTime = request.StartTime ?? now;
         var durationMinutes = request.DurationMinutes.GetValueOrDefault(5);
@@ -73,7 +88,8 @@ public class AuctionsController : ControllerBase
             MinStep = request.MinStep > 0 ? request.MinStep : 10000m,
             StartTime = startTime,
             EndTime = endTime,
-            SellerName = string.IsNullOrWhiteSpace(request.SellerName) ? "Anonymous" : request.SellerName.Trim(),
+            BrokerName = request.BrokerName.Trim(),
+            SellerName = request.SellerName.Trim(),
             Status = now >= startTime && now < endTime ? AuctionStatus.Active : (now < startTime ? AuctionStatus.Pending : AuctionStatus.Ended),
             CreatedAt = now
         };
@@ -243,7 +259,9 @@ public class AuctionsController : ControllerBase
             StartTimeEpoch = new DateTimeOffset(startTimeUtc).ToUnixTimeSeconds(),
             EndTimeEpoch = new DateTimeOffset(endTimeUtc).ToUnixTimeSeconds(),
             Status = auction.Status.ToString(),
-            CurrentHighestBidder = auction.HighestBidder ?? string.Empty
+            CurrentHighestBidder = auction.HighestBidder ?? string.Empty,
+            SellerName = auction.SellerName ?? string.Empty,
+            BrokerName = auction.BrokerName ?? string.Empty
         };
 
         ValidateBidResponse grpcResponse;
@@ -387,10 +405,10 @@ public class AuctionsController : ControllerBase
     }
 
     /// <summary>
-    /// POST /auctions/{id}/end - Kết thúc ngay phiên đấu giá (tiện cho demo và test)
+    /// POST /auctions/{id}/end - Chốt giá và kết thúc phiên đấu giá (Chỉ Chủ sản phẩm/Người bán được phép thực hiện)
     /// </summary>
     [HttpPost("{id}/end")]
-    public async Task<ActionResult<AuctionResponse>> EndAuctionManually(string id)
+    public async Task<ActionResult<AuctionResponse>> EndAuctionManually(string id, [FromBody] EndAuctionRequest? request = null)
     {
         var auction = await _db.Auctions
             .Include(a => a.Bids)
@@ -399,6 +417,24 @@ public class AuctionsController : ControllerBase
         if (auction == null)
         {
             return NotFound(new { message = $"Không tìm thấy phiên đấu giá với ID '{id}'." });
+        }
+
+        if (string.IsNullOrWhiteSpace(request?.RequestedBy))
+        {
+            return BadRequest(new
+            {
+                errorCode = "MISSING_REQUESTER",
+                message = "Vui lòng cung cấp tên người thực hiện chốt giá (requestedBy)."
+            });
+        }
+
+        if (!string.Equals(request.RequestedBy.Trim(), auction.SellerName.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            return StatusCode(403, new
+            {
+                errorCode = "ONLY_SELLER_CAN_END",
+                message = $"Chỉ chủ sản phẩm ({auction.SellerName}) mới có quyền chốt giá phiên này. Bên trung gian và người đấu giá không được phép chốt giá."
+            });
         }
 
         if (auction.Status == AuctionStatus.Ended)
@@ -477,6 +513,7 @@ public class AuctionsController : ControllerBase
             StartTime = auction.StartTime,
             EndTime = auction.EndTime,
             Status = auction.Status.ToString(),
+            BrokerName = auction.BrokerName,
             SellerName = auction.SellerName,
             HighestBidder = auction.HighestBidder,
             WinnerName = auction.WinnerName,

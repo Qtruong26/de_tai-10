@@ -5,14 +5,14 @@ GET {{baseUrl}}/api/auctions
 Accept: application/json
 
 ### 2. [A2 - 200 OK] Lấy chi tiết phiên đấu giá hợp lệ theo ID
-GET {{baseUrl}}/api/auctions/auc-001
+GET {{baseUrl}}/api/auctions/auc-101
 Accept: application/json
 
 ### 3. [A2 - 404 Not Found] Lấy chi tiết phiên đấu giá với ID không tồn tại
 GET {{baseUrl}}/api/auctions/invalid-id-9999
 Accept: application/json
 
-### 4. [A3 - 201 Created] Tạo phiên đấu giá mới thành công (Trả 201 Created + phát SignalR AuctionCreated)
+### 4. [A3 - 201 Created] Bên trung gian tạo phiên đấu giá mới thành công (Trả 201 Created + phát SignalR AuctionCreated)
 POST {{baseUrl}}/api/auctions
 Content-Type: application/json
 Accept: application/json
@@ -23,19 +23,22 @@ Accept: application/json
   "startingPrice": 4200000,
   "minStep": 100000,
   "durationMinutes": 15,
+  "brokerName": "SanDauGia_TrungGian",
   "sellerName": "ShopGearVN"
 }
 
-### 5. [A4 - 400 Bad Request] Kiểm tra dữ liệu: Tiêu đề rỗng (Không thêm, không phát SignalR)
+### 5. [A4 - 400 Bad Request] Kiểm tra dữ liệu: Thiếu bên trung gian hoặc trùng với người bán (Không thêm, không phát SignalR)
 POST {{baseUrl}}/api/auctions
 Content-Type: application/json
 Accept: application/json
 
 {
-  "title": "   ",
+  "title": "Bàn phím cơ Test",
   "startingPrice": 1000000,
   "minStep": 50000,
-  "durationMinutes": 10
+  "durationMinutes": 10,
+  "brokerName": "ShopGearVN",
+  "sellerName": "ShopGearVN"
 }
 
 ### 6. [A4 - 400 Bad Request] Kiểm tra dữ liệu: Giá khởi điểm <= 0
@@ -47,18 +50,20 @@ Accept: application/json
   "title": "Tai nghe Sony XM5",
   "startingPrice": -100000,
   "minStep": 50000,
-  "durationMinutes": 10
+  "durationMinutes": 10,
+  "brokerName": "SanDauGia_TrungGian",
+  "sellerName": "ShopAudio"
 }
 
 ### 7. [D1 - 200 OK] Nâng cao: PUT cập nhật thông tin phiên đấu giá (Phát SignalR AuctionUpdated)
-PUT {{baseUrl}}/api/auctions/auc-001
+PUT {{baseUrl}}/api/auctions/auc-101
 Content-Type: application/json
 Accept: application/json
 
 {
-  "title": "iPhone 15 Pro Max 256GB Titan Tự Nhiên (Đã cập nhật)",
+  "title": "iPhone 16 Pro Max 256GB Desert Titanium (Đã cập nhật)",
   "description": "Hàng chính hãng VN/A, bảo hành 12 tháng, pin 100%",
-  "minStep": 300000
+  "minStep": 500000
 }
 
 ### 8. [D1 - 404 Not Found] Nâng cao: PUT cập nhật phiên đấu giá không tồn tại
@@ -72,17 +77,27 @@ Accept: application/json
 }
 
 ### 9. [200 OK] Đặt giá hợp lệ (gRPC BidValidationService -> RabbitMQ -> SignalR ReceiveBid)
-POST {{baseUrl}}/api/auctions/auc-001/bids
+POST {{baseUrl}}/api/auctions/auc-101/bids
 Content-Type: application/json
 Accept: application/json
 
 {
   "bidderName": "TranVanB",
-  "amount": 25500000
+  "amount": 28500000
 }
 
-### 10. [400 Bad Request] Đặt giá thất bại do không đủ bước giá hoặc thấp hơn giá hiện tại
-POST {{baseUrl}}/api/auctions/auc-001/bids
+### 10. [400 Bad Request] Chủ sản phẩm tự đấu giá -> gRPC từ chối (SELLER_CANNOT_BID)
+POST {{baseUrl}}/api/auctions/auc-101/bids
+Content-Type: application/json
+Accept: application/json
+
+{
+  "bidderName": "Apple Authorized Store",
+  "amount": 29500000
+}
+
+### 11. [400 Bad Request] Đặt giá thất bại do không đủ bước giá hoặc thấp hơn giá hiện tại
+POST {{baseUrl}}/api/auctions/auc-101/bids
 Content-Type: application/json
 Accept: application/json
 
@@ -91,7 +106,7 @@ Accept: application/json
   "amount": 20000000
 }
 
-### 11. [404 Not Found] Đặt giá cho phiên không tồn tại
+### 12. [404 Not Found] Đặt giá cho phiên không tồn tại
 POST {{baseUrl}}/api/auctions/invalid-auc-id/bids
 Content-Type: application/json
 Accept: application/json
@@ -101,10 +116,24 @@ Accept: application/json
   "amount": 50000000
 }
 
-### 12. [200 OK] Kết thúc phiên đấu giá ngay lập tức (phát SignalR AuctionEnded)
-POST {{baseUrl}}/api/auctions/auc-001/end
+### 13. [403 Forbidden] Người đấu giá / Trung gian không được chốt giá hộ Chủ sản phẩm
+POST {{baseUrl}}/api/auctions/auc-101/end
+Content-Type: application/json
 Accept: application/json
 
-### 13. [200 OK] Khôi phục toàn bộ dữ liệu mẫu ban đầu
+{
+  "requestedBy": "TranVanB"
+}
+
+### 14. [200 OK] Chủ sản phẩm chốt giá kết thúc phiên (phát SignalR AuctionEnded)
+POST {{baseUrl}}/api/auctions/auc-101/end
+Content-Type: application/json
+Accept: application/json
+
+{
+  "requestedBy": "Apple Authorized Store"
+}
+
+### 15. [200 OK] Khôi phục toàn bộ dữ liệu mẫu ban đầu
 POST {{baseUrl}}/api/auctions/reset-demo
 Accept: application/json

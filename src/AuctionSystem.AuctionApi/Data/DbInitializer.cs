@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using AuctionSystem.Shared.Data;
 using AuctionSystem.Shared.Models;
 
@@ -8,6 +9,7 @@ public static class DbInitializer
     public static void Initialize(AuctionDbContext context)
     {
         context.Database.EnsureCreated();
+        EnsureBrokerColumnExists(context);
 
         if (context.Auctions.Any())
         {
@@ -29,6 +31,7 @@ public static class DbInitializer
                 StartTime = now.AddMinutes(-10),
                 EndTime = now.AddMinutes(20),
                 Status = AuctionStatus.Active,
+                BrokerName = "SanDauGia_TrungGian",
                 SellerName = "Apple Authorized Store",
                 CreatedAt = now.AddMinutes(-10)
             },
@@ -43,6 +46,7 @@ public static class DbInitializer
                 StartTime = now.AddMinutes(-30),
                 EndTime = now.AddMinutes(45),
                 Status = AuctionStatus.Active,
+                BrokerName = "SanDauGia_TrungGian",
                 SellerName = "Macbook Saigon",
                 HighestBidder = "HoangLong_IT",
                 CreatedAt = now.AddMinutes(-30),
@@ -70,6 +74,7 @@ public static class DbInitializer
                 StartTime = now.AddMinutes(-5),
                 EndTime = now.AddMinutes(15),
                 Status = AuctionStatus.Active,
+                BrokerName = "SanDauGia_TrungGian",
                 SellerName = "Swiss Watch Hub",
                 CreatedAt = now.AddMinutes(-5)
             },
@@ -84,6 +89,7 @@ public static class DbInitializer
                 StartTime = now.AddMinutes(-60),
                 EndTime = now.AddMinutes(-5), // Đã kết thúc
                 Status = AuctionStatus.Ended,
+                BrokerName = "SanDauGia_TrungGian",
                 SellerName = "GamerZone VN",
                 HighestBidder = "MinhTri_Gamer",
                 WinnerName = "MinhTri_Gamer",
@@ -106,6 +112,41 @@ public static class DbInitializer
 
         context.Auctions.AddRange(sampleAuctions);
         context.SaveChanges();
+    }
+
+    private static void EnsureBrokerColumnExists(AuctionDbContext context)
+    {
+        if (!context.Database.IsRelational())
+        {
+            return;
+        }
+
+        var conn = context.Database.GetDbConnection();
+        var shouldClose = conn.State != System.Data.ConnectionState.Open;
+        if (shouldClose)
+        {
+            conn.Open();
+        }
+
+        try
+        {
+            using var checkCmd = conn.CreateCommand();
+            checkCmd.CommandText = "SELECT COUNT(*) FROM pragma_table_info('Auctions') WHERE name = 'BrokerName';";
+            var count = Convert.ToInt32(checkCmd.ExecuteScalar());
+            if (count == 0)
+            {
+                using var alterCmd = conn.CreateCommand();
+                alterCmd.CommandText = "ALTER TABLE Auctions ADD COLUMN BrokerName TEXT NOT NULL DEFAULT 'SanDauGia_TrungGian';";
+                alterCmd.ExecuteNonQuery();
+            }
+        }
+        finally
+        {
+            if (shouldClose)
+            {
+                conn.Close();
+            }
+        }
     }
 }
 

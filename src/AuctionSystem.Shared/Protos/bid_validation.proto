@@ -20,6 +20,8 @@ message ValidateBidRequest {
   int64 end_time_epoch = 8;
   string status = 9;
   string current_highest_bidder = 10;
+  string seller_name = 11;
+  string broker_name = 12;
 }
 
 message ValidateBidResponse {

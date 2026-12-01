@@ -161,5 +161,55 @@ public class BidValidationServiceTests
         Assert.False(result.IsValid);
         Assert.Equal("ALREADY_HIGHEST_BIDDER", result.ErrorCode);
     }
+
+    [Fact]
+    public async Task ValidateBid_SellerSelfBidding_ReturnsSellerCannotBid()
+    {
+        var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        var request = new ValidateBidRequest
+        {
+            AuctionId = "auc-1",
+            BidderName = "TechShop",
+            BidAmount = 15000000,
+            CurrentPrice = 10000000,
+            StartingPrice = 10000000,
+            MinStep = 500000,
+            StartTimeEpoch = now - 300,
+            EndTimeEpoch = now + 1200,
+            Status = "Active",
+            SellerName = "TechShop",
+            BrokerName = "SanDauGia_TrungGian"
+        };
+
+        var result = await _service.ValidateBid(request, null!);
+
+        Assert.False(result.IsValid);
+        Assert.Equal("SELLER_CANNOT_BID", result.ErrorCode);
+    }
+
+    [Fact]
+    public async Task ValidateBid_BrokerBidding_ReturnsBrokerCannotBid()
+    {
+        var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        var request = new ValidateBidRequest
+        {
+            AuctionId = "auc-1",
+            BidderName = "SanDauGia_TrungGian",
+            BidAmount = 15000000,
+            CurrentPrice = 10000000,
+            StartingPrice = 10000000,
+            MinStep = 500000,
+            StartTimeEpoch = now - 300,
+            EndTimeEpoch = now + 1200,
+            Status = "Active",
+            SellerName = "TechShop",
+            BrokerName = "SanDauGia_TrungGian"
+        };
+
+        var result = await _service.ValidateBid(request, null!);
+
+        Assert.False(result.IsValid);
+        Assert.Equal("BROKER_CANNOT_BID", result.ErrorCode);
+    }
 }
 

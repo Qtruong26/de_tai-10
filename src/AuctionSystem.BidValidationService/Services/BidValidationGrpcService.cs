@@ -66,7 +66,32 @@ public class BidValidationGrpcService : BidValidation.BidValidationBase
             });
         }
 
-        // 4. Check if already the highest bidder
+        // 4. Seller and Broker are not allowed to bid on the auction
+        if (!string.IsNullOrWhiteSpace(request.SellerName) &&
+            string.Equals(request.SellerName.Trim(), request.BidderName.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            return Task.FromResult(new ValidateBidResponse
+            {
+                IsValid = false,
+                ErrorCode = "SELLER_CANNOT_BID",
+                ErrorMessage = "Chủ sản phẩm / người bán chỉ được quyền chốt giá, không được tự mình đấu giá sản phẩm này.",
+                SuggestedMinBid = request.CurrentPrice > 0 ? request.CurrentPrice + request.MinStep : request.StartingPrice
+            });
+        }
+
+        if (!string.IsNullOrWhiteSpace(request.BrokerName) &&
+            string.Equals(request.BrokerName.Trim(), request.BidderName.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            return Task.FromResult(new ValidateBidResponse
+            {
+                IsValid = false,
+                ErrorCode = "BROKER_CANNOT_BID",
+                ErrorMessage = "Bên trung gian tạo phiên không được phép tham gia đấu giá để đảm bảo tính minh bạch.",
+                SuggestedMinBid = request.CurrentPrice > 0 ? request.CurrentPrice + request.MinStep : request.StartingPrice
+            });
+        }
+
+        // 5. Check if already the highest bidder
         if (!string.IsNullOrEmpty(request.CurrentHighestBidder) &&
             string.Equals(request.CurrentHighestBidder.Trim(), request.BidderName.Trim(), StringComparison.OrdinalIgnoreCase))
         {

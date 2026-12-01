@@ -46,21 +46,27 @@
                 </span>
             </div>
 
-            <!-- Action Buttons & Current Bidder -->
-            <div class="flex items-center space-x-2">
+            <!-- Action Buttons & Current User / Role -->
+            <div class="flex flex-wrap items-center gap-2">
                 <a href="/swagger" target="_blank" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-300 border border-slate-700 transition flex items-center gap-1.5" title="Mở tài liệu API Swagger">
                     <i class="fa-solid fa-book text-emerald-400"></i> <span class="hidden sm:inline">Swagger API</span>
                 </a>
                 <button onclick="resetDemoData()" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-300 border border-slate-700 transition flex items-center gap-1.5" title="Đặt lại các phiên đấu giá mẫu ban đầu">
                     <i class="fa-solid fa-rotate-left text-amber-400"></i> <span class="hidden sm:inline">Reset Demo</span>
                 </button>
-                <div class="flex items-center bg-slate-950 px-3 py-1.5 rounded-lg border border-slate-700">
-                    <span class="text-xs text-slate-400 mr-2"><i class="fa-solid fa-user text-indigo-400"></i> Tôi là:</span>
-                    <input id="currentBidderInput" type="text" value="NguyenVanA" 
-                           class="bg-transparent text-sm font-semibold text-amber-400 focus:outline-none w-28" />
+                <div class="flex items-center bg-slate-950 px-2.5 py-1.5 rounded-lg border border-slate-700 gap-2">
+                    <select id="currentRoleSelect" onchange="onRoleChanged()"
+                            class="bg-slate-900 text-xs font-semibold text-indigo-300 border border-slate-700 rounded px-2 py-0.5 focus:outline-none">
+                        <option value="Bidder">Người đấu giá</option>
+                        <option value="Seller">Chủ sản phẩm (Chốt giá)</option>
+                        <option value="Broker">Bên trung gian (Tạo phiên)</option>
+                    </select>
+                    <span class="text-xs text-slate-400"><i class="fa-solid fa-user text-indigo-400"></i></span>
+                    <input id="currentBidderInput" type="text" value="NguyenVanA" oninput="onUserIdentityChanged()"
+                           class="bg-transparent text-sm font-semibold text-amber-400 focus:outline-none w-32" />
                 </div>
-                <button onclick="openCreateModal()" class="bg-indigo-600 hover:bg-indigo-500 text-white px-3.5 py-1.5 rounded-lg text-sm font-medium transition flex items-center gap-2 shadow-md shadow-indigo-600/30">
-                    <i class="fa-solid fa-plus"></i> <span class="hidden sm:inline">Tạo Phiên</span>
+                <button id="btnOpenCreate" onclick="openCreateModal()" class="bg-indigo-600 hover:bg-indigo-500 text-white px-3.5 py-1.5 rounded-lg text-sm font-medium transition flex items-center gap-2 shadow-md shadow-indigo-600/30" title="Chỉ Bên trung gian mới có quyền tạo phiên đấu giá">
+                    <i class="fa-solid fa-plus"></i> <span class="hidden sm:inline">Tạo Phiên (Trung Gian)</span>
                 </button>
             </div>
         </div>
@@ -164,9 +170,9 @@
                 <i class="fa-solid fa-xmark"></i>
             </button>
             <h3 class="text-xl font-bold text-white mb-1 flex items-center gap-2">
-                <i class="fa-solid fa-plus-circle text-indigo-400"></i> Tạo Phiên Đấu Giá Mới
+                <i class="fa-solid fa-shield-halved text-indigo-400"></i> Tạo Phiên Đấu Giá Mới (Bên Trung Gian)
             </h3>
-            <p class="text-xs text-slate-400 mb-4">Nhập thông tin sản phẩm và thiết lập bước giá tối thiểu</p>
+            <p class="text-xs text-slate-400 mb-4">Bên trung gian đứng ra mở phiên cho chủ sản phẩm. Chủ sản phẩm chỉ được chốt giá, không được tự đấu giá.</p>
 
             <form id="createAuctionForm" onsubmit="handleCreateAuction(event)" class="space-y-4">
                 <div>
@@ -191,16 +197,21 @@
                                class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3.5 py-2 text-sm text-white focus:outline-none focus:border-indigo-500" />
                     </div>
                 </div>
-                <div class="grid grid-cols-2 gap-4">
+                <div class="grid grid-cols-3 gap-3">
                     <div>
                         <label class="block text-xs font-semibold uppercase text-slate-300 mb-1">Thời lượng (Phút)</label>
                         <input id="inputDuration" type="number" min="1" max="1440" value="5"
-                               class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3.5 py-2 text-sm text-white focus:outline-none focus:border-indigo-500" />
+                               class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-indigo-500" />
                     </div>
                     <div>
-                        <label class="block text-xs font-semibold uppercase text-slate-300 mb-1">Người đăng bán</label>
-                        <input id="inputSeller" type="text" value="Cửa hàng công nghệ"
-                               class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3.5 py-2 text-sm text-white focus:outline-none focus:border-indigo-500" />
+                        <label class="block text-xs font-semibold uppercase text-indigo-300 mb-1">Bên trung gian *</label>
+                        <input id="inputBroker" type="text" required value="SanDauGia_TrungGian"
+                               class="w-full bg-slate-900 border border-indigo-700/70 rounded-lg px-3 py-2 text-sm text-indigo-300 font-semibold focus:outline-none focus:border-indigo-500" />
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold uppercase text-amber-300 mb-1">Chủ sản phẩm *</label>
+                        <input id="inputSeller" type="text" required value="Cửa hàng công nghệ"
+                               class="w-full bg-slate-900 border border-amber-700/70 rounded-lg px-3 py-2 text-sm text-amber-300 font-semibold focus:outline-none focus:border-amber-500" />
                     </div>
                 </div>
 
