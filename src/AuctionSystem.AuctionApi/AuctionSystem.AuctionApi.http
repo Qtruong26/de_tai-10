@@ -1,5 +1,9 @@
 @baseUrl = http://localhost:5000
 
+### 0. [Khởi tạo] Khôi phục dữ liệu mẫu ban đầu (Chạy trước nếu các phiên mẫu đã hết hạn)
+POST {{baseUrl}}/api/auctions/reset-demo
+Accept: application/json
+
 ### 1. [A1 - 200 OK] Lấy danh sách tất cả phiên đấu giá
 GET {{baseUrl}}/api/auctions
 Accept: application/json

@@ -44,9 +44,9 @@ for ($i = 1; $i -le $BidderCount; $i++) {
 
         try {
             $resp = Invoke-RestMethod -Uri "$url/auctions/$id/bids" -Method Post -Body $body -ContentType "application/json"
-            return @{ Success = $true; Bidder = $name; Amount = $amount; Code = "200 OK"; Message = "Chap nhan" }
+            return [PSCustomObject]@{ Success = $true; Bidder = $name; Amount = $amount; Code = "200 OK"; Message = "Chap nhan" }
         } catch {
-            return @{ Success = $false; Bidder = $name; Amount = $amount; Code = $_.Exception.Response.StatusCode; Message = "Tu choi/Xung dot" }
+            return [PSCustomObject]@{ Success = $false; Bidder = $name; Amount = $amount; Code = "$($_.Exception.Response.StatusCode)"; Message = "Tu choi/Xung dot" }
         }
     }
 

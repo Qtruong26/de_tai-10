@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using AuctionSystem.AuctionApi.Data;
@@ -408,7 +409,9 @@ public class AuctionsController : ControllerBase
     /// POST /auctions/{id}/end - Chốt giá và kết thúc phiên đấu giá (Chỉ Chủ sản phẩm/Người bán được phép thực hiện)
     /// </summary>
     [HttpPost("{id}/end")]
-    public async Task<ActionResult<AuctionResponse>> EndAuctionManually(string id, [FromBody] EndAuctionRequest? request = null)
+    public async Task<ActionResult<AuctionResponse>> EndAuctionManually(
+        string id,
+        [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] EndAuctionRequest? request = null)
     {
         var auction = await _db.Auctions
             .Include(a => a.Bids)

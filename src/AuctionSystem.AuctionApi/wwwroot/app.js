@@ -419,18 +419,21 @@ async function submitBid() {
             body: JSON.stringify({ bidderName, amount })
         });
 
-        const data = await res.json();
+        const rawText = await res.text();
+        let data = {};
+        try { data = rawText ? JSON.parse(rawText) : {}; } catch (_) { data = { message: rawText }; }
 
         if (!res.ok || !data.success) {
             // gRPC Validation Error returned!
             console.warn("[gRPC Validation Error]", data);
-            alertMsg.innerText = `[gRPC Validator từ chối] ${data.message || 'Mức giá không hợp lệ'}`;
+            const errMsg = data.message || (data.errors ? Object.values(data.errors).flat().join('; ') : 'Mức giá không hợp lệ');
+            alertMsg.innerText = `[gRPC Validator từ chối] ${errMsg}`;
             alertBox.classList.remove('hidden');
 
             if (data.suggestedMinBid) {
                 setBidAmount(data.suggestedMinBid);
             }
-            showToast("gRPC Kiểm Tra Thất Bại", data.message, "error");
+            showToast("gRPC Kiểm Tra Thất Bại", errMsg, "error");
         } else {
             // Success
             showToast("Thành công!", `Mức giá ${formatVND(amount)} đã được ghi nhận và phát tới RabbitMQ!`, "success");
@@ -459,15 +462,18 @@ async function endAuctionNow() {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ requestedBy })
         });
-        const data = await res.json();
+        const rawText = await res.text();
+        let data = {};
+        try { data = rawText ? JSON.parse(rawText) : {}; } catch (_) { data = { message: rawText }; }
         if (!res.ok) {
             const alertBox = document.getElementById('validationAlert');
             const alertMsg = document.getElementById('validationAlertMsg');
+            const errMsg = data.message || 'Không có quyền thực hiện.';
             if (alertBox && alertMsg) {
-                alertMsg.innerText = `[Từ chối chốt giá] ${data.message || 'Không có quyền thực hiện.'}`;
+                alertMsg.innerText = `[Từ chối chốt giá] ${errMsg}`;
                 alertBox.classList.remove('hidden');
             }
-            showToast("Không có quyền chốt giá", data.message || "Chỉ chủ sản phẩm mới được chốt giá!", "error");
+            showToast("Không có quyền chốt giá", errMsg, "error");
             return;
         }
         showToast("Đã chốt giá phiên!", `Phiên đấu giá đã kết thúc. Kiểm tra kết quả trong tab Nhật ký!`, "success");

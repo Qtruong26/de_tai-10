@@ -1,4 +1,4 @@
-﻿# Integration Verification Script for De Tai 10
+# Integration Verification Script for De Tai 10
 param(
     [string]$ApiBase = "http://localhost:5000"
 )
