@@ -43,7 +43,7 @@ for ($i = 1; $i -le $BidderCount; $i++) {
         } | ConvertTo-Json
 
         try {
-            $resp = Invoke-RestMethod -Uri "$url/auctions/$id/bids" -Method Post -Body $body -ContentType "application/json"
+            $null = Invoke-RestMethod -Uri "$url/auctions/$id/bids" -Method Post -Body $body -ContentType "application/json"
             return [PSCustomObject]@{ Success = $true; Bidder = $name; Amount = $amount; Code = "200 OK"; Message = "Chap nhan" }
         } catch {
             return [PSCustomObject]@{ Success = $false; Bidder = $name; Amount = $amount; Code = "$($_.Exception.Response.StatusCode)"; Message = "Tu choi/Xung dot" }

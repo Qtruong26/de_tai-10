@@ -1,4 +1,4 @@
-# Integration Verification Script for De Tai 10
+﻿# Integration Verification Script for De Tai 10
 param(
     [string]$ApiBase = "http://localhost:5000"
 )
@@ -47,7 +47,7 @@ $invalidBidBody = @{
 } | ConvertTo-Json
 
 try {
-    $badRes = Invoke-RestMethod -Uri "$ApiBase/auctions/$testId/bids" -Method Post -Body $invalidBidBody -ContentType "application/json"
+    $null = Invoke-RestMethod -Uri "$ApiBase/auctions/$testId/bids" -Method Post -Body $invalidBidBody -ContentType "application/json"
     Write-Host "FAILED: Le ra phai bi tu choi!" -ForegroundColor Red
 } catch {
     Write-Host "-> Thanh cong! gRPC BidValidationService da phat hien va tu choi muc gia khong hop le:" -ForegroundColor White
